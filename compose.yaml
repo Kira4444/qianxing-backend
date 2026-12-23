@@ -1,0 +1,65 @@
+name: qianxing-dev
+services:
+  mysql:
+    image: mysql:8.4
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${QX_DB_ROOT:?missing}
+      MYSQL_DATABASE: qianxing
+      MYSQL_USER: qianxing
+      MYSQL_PASSWORD: ${SPRING_DATASOURCE_DRUID_MASTER_PASSWORD:?missing}
+      TZ: Asia/Shanghai
+    command: ["--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci","--innodb-buffer-pool-size=128M","--max-connections=50"]
+    ports: ["127.0.0.1:13326:3306"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/ry_20261117.sql:/docker-entrypoint-initdb.d/01-base.sql:ro
+      - ./sql/quartz.sql:/docker-entrypoint-initdb.d/02-quartz.sql:ro
+      - ./sql/qx.sql:/docker-entrypoint-initdb.d/03-qx.sql:ro
+      - ./sql/qx-menu.sql:/docker-entrypoint-initdb.d/04-menu.sql:ro
+      - ./sql/qx-voucher.sql:/docker-entrypoint-initdb.d/05-voucher.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -u$$MYSQL_USER -Dqianxing -e 'SELECT COUNT(*) FROM qx_voucher'"]
+      interval: 4s
+      timeout: 5s
+      retries: 30
+  redis:
+    image: redis:7.2
+
+    environment:
+      REDISCLI_AUTH: ${SPRING_DATA_REDIS_PASSWORD:?missing}
+    command: ["sh","-c","exec redis-server --requirepass $$REDISCLI_AUTH --appendonly yes --maxmemory 64mb --maxmemory-policy noeviction"]
+    ports: ["127.0.0.1:16399:6379"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 4s
+      retries: 15
+    volumes:
+      - redis-data:/data
+  api:
+    profiles: ["api"]
+    build: .
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      QX_NATIVE: "false"
+      RUOYI_PROFILE: /data/uploads
+      TOKEN_SECRET: ${TOKEN_SECRET:?missing}
+      SPRING_DATASOURCE_DRUID_MASTER_URL: "jdbc:mysql://mysql:3306/qianxing?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+      SPRING_DATASOURCE_DRUID_MASTER_USERNAME: qianxing
+      SPRING_DATASOURCE_DRUID_MASTER_PASSWORD: ${SPRING_DATASOURCE_DRUID_MASTER_PASSWORD:?missing}
+      SPRING_DATASOURCE_DRUID_STATVIEWSERVLET_ENABLED: "false"
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: ${SPRING_DATA_REDIS_PASSWORD:?missing}
+    volumes:
+      - uploads:/data/uploads
+volumes:
+  mysql-data:
+  redis-data:
+  uploads:

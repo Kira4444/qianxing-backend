@@ -1,0 +1,23 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+ruoyi:
+  profile: ${user.home}/.qianxing-dev/uploads
+spring:
+  config:
+    import: optional:file:./.env[.properties]
+  datasource:
+    druid:
+      master:
+        url: jdbc:mysql://127.0.0.1:13326/qianxing?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+        username: qianxing
+        password: ${SPRING_DATASOURCE_DRUID_MASTER_PASSWORD}
+      statViewServlet:
+        enabled: false
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 16399
+      password: ${SPRING_DATA_REDIS_PASSWORD}
+token:
+  secret: ${TOKEN_SECRET}

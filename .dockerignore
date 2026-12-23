@@ -1,0 +1,10 @@
+.git
+**/target
+**/.idea
+.env*
+**/*.log
+sql
+doc
+*.md
+*.ps1
+*.yaml
