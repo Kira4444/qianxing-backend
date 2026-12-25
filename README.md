@@ -11,7 +11,7 @@
 | 快速体验或前端联调 | Compose 的 api 容器 | Docker Compose v2，Linux 容器 |
 | 后端开发、断点调试 | IDEA 或本机命令行 | Docker Compose v2、JDK 17、Maven 3.9 |
 
-两种方式共用开发数据库和 Redis。**同一时间只启动一个 Java 实例**，它们都使用本机 8080 端口。
+两种方式共用开发数据库和 Redis。**同一时间只启动一个 Java 实例**，Docker API 使用本机 18080 端口，容器内仍为 8080。IDEA 联调时请将 server.port 设为 18080。
 
 ## 第一次启动
 
@@ -67,8 +67,8 @@ java -jar ruoyi-admin/target/ruoyi-admin.jar --spring.config.additional-location
 
 | 项目 | 本机地址 | 预期结果 |
 | --- | --- | --- |
-| 测评目录 | [GET /qx/catalog](http://127.0.0.1:8080/qx/catalog) | 返回 JSON，包含 site.items |
-| 管理端验证码 | [GET /captchaImage](http://127.0.0.1:8080/captchaImage) | 业务码 200 |
+| 测评目录 | [GET /qx/catalog](http://127.0.0.1:18080/qx/catalog) | 返回 JSON，包含 site.items |
+| 管理端验证码 | [GET /captchaImage](http://127.0.0.1:18080/captchaImage) | 业务码 200 |
 | MySQL | `127.0.0.1:13326` | 数据库和用户名均为 qianxing |
 | Redis | `127.0.0.1:16399` | 密码见 .env 中 SPRING_DATA_REDIS_PASSWORD |
 
@@ -86,7 +86,7 @@ java -jar ruoyi-admin/target/ruoyi-admin.jar --spring.config.additional-location
 
 | 现象 | 排查方法 |
 | --- | --- |
-| 8080 被占用 | 检查 IDEA 和 api 容器是否都在运行。 |
+| 18080 被占用 | 检查 IDEA 和 api 容器是否都在运行。 |
 | IDEA 报配置缺失 | 确认工作目录、Program arguments 和 .env 四项均已填写。 |
 | MySQL 无法登录 | 对照创建数据卷时使用的密码，修改环境变量不会重置已有账号密码。 |
 | API 还没响应 | 查看 `docker compose --profile api ps` 和 `docker compose --profile api logs --tail 80 api`。 |
