@@ -33,6 +33,15 @@ class QxTest {
             t.questions(),t.results(),t.buyUrl(),t.scoring(),values));
     }
 
+    private Map<String,Object> unlockMulti(Map<String,Object> report){
+        assertEquals("WAIT",report.get("state"));
+        assertEquals(199,((Number)report.get("cents")).intValue());
+        assertEquals(true,((Map<?,?>)report.get("result")).get("locked"));
+        assertFalse(((Map<?,?>)report.get("result")).containsKey("dimensions"));
+        assertNull(report.get("detail"));
+        var code=(String)((List<?>)api.issue(new Issue(11,1,30,0)).get("codes")).get(0);
+        return api.redeem(key,(String)report.get("n"),new Voucher(code));
+    }
     @Test void multiphasicSevenLevels() {
         var answers=new ArrayList<>(Collections.nCopies(48,3));
         for(int i=0;i<=6;i++){
@@ -40,7 +49,7 @@ class QxTest {
             answers.set(11,6-i);
             answers.set(22,i);
             answers.set(33,6-i);
-            var report=api.submit(key,new Submission(11,0,answers,"test","multi7",null));
+            var report=unlockMulti(api.submit(key,new Submission(11,0,answers,"test","multi7",null)));
             var result=(Map<?,?>)report.get("result");
             assertEquals((double)Math.round(i*100.0/6),((Map<?,?>)result.get("dimensions")).get("0"));
             assertEquals((double)Math.round((24-Math.abs(i-3))*100.0/24),result.get("score"));
@@ -58,7 +67,7 @@ class QxTest {
         answers.set(23,1);
         for(int i=44;i<48;i++)answers.set(i,1);
         var report=api.submit(key,new Submission(11,0,answers,"test",null,null));
-        assertEquals("FREE",report.get("state"));
+        report=unlockMulti(report);
         var result=(Map<?,?>)report.get("result");
         assertEquals(100d,result.get("score"));
         var scores=(Map<?,?>)result.get("dimensions");
