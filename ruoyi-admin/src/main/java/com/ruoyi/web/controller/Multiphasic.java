@@ -18,31 +18,35 @@ final class Multiphasic {
         return true;
     }
 
-    static Result score(Item item, List<Integer> answers, Map<String,Object> snapshot) {
+    static Result score(Item item, List<Integer> answers, boolean multi7, Map<String,Object> snapshot) {
         Map<String,Integer> scores=new LinkedHashMap<>();
-        Map<String,Boolean> first=new HashMap<>();
-        int agreement=0;
+        Map<String,Integer> first=new HashMap<>();
+        int distance=0;
         for (int i=0;i<answers.size();i++) {
             Question q=item.questions().get(i);
-            boolean matches=answers.get(i)==(q.w()>0?0:1);
+            // Legacy binary submissions used 0 for agreement and 1 for disagreement.
+            int answer=multi7?answers.get(i):6*(1-answers.get(i));
+            int points=q.w()>0?answer:6-answer;
             if (q.axis().startsWith("check")) {
-                if (first.get(q.axis().substring(5))==matches) agreement+=25;
+                distance+=Math.abs(first.get(q.axis().substring(5))-points);
             } else {
-                first.putIfAbsent(q.axis(),matches);
-                scores.merge(q.axis(),matches?25:0,Integer::sum);
+                first.putIfAbsent(q.axis(),points);
+                scores.merge(q.axis(),points,Integer::sum);
             }
         }
+        // Four items per trait and four consistency pairs, each spanning six steps.
+        scores.replaceAll((axis,sum)->(int)Math.round(sum*100.0/24));
+        int agreement=(int)Math.round((24-distance)*100.0/24);
         snapshot.put("score",agreement);
         snapshot.put("dimensions",scores);
         List<Result> ranked=new ArrayList<>(item.results());
         ranked.sort(Comparator.comparingInt((Result r)->scores.get(r.type())).reversed());
         StringBuilder detail=new StringBuilder("作答一致性 ").append(agreement)
-            .append("% · 4 组相似问题中有 ").append(agreement/25)
-            .append(" 组回答相符。不同情境也会影响选择。\n\n以下按符合程度排列，每项含 4 题，每题占 25%。百分比仅表示本次回答与该倾向的吻合程度，不代表人群排名或患病概率。");
+            .append("% · 根据 4 组相似问题的回答差距计算。不同情境也会影响选择。\n\n以下按符合程度排列，每项含 4 题，每题占 25%。百分比仅表示本次回答与该倾向的吻合程度，不代表人群排名或患病概率。");
         for (Result r:ranked) {
             int value=scores.get(r.type());
             detail.append("\n\n").append(r.name()).append(" · ").append(value).append("%\n");
-            if (value==50) detail.append("两种倾向各占一半。回想一下，哪些情境会让你在「")
+            if (value==50) detail.append("本次得分处于中间位置。回想一下，哪些情境会让你在「")
                 .append(r.name()).append("」这一项上做出不同选择？");
             else detail.append(value>50?r.detail():r.preview());
         }

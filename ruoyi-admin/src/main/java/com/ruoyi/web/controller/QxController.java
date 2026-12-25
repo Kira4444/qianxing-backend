@@ -113,13 +113,14 @@ public class QxController {
         Config c=config();check(input.rev==c.rev);
         Item t=c.site.items.stream().filter(x->x.live&&x.id==input.id).findFirst().orElseThrow();
         check(input.answers!=null && input.answers.size()==t.questions.size());
+        boolean multi7=t.multiphasic() && "multi7".equals(input.scale) && input.extra==null;
         boolean graded=t.fourAxis() && "likert7".equals(input.scale);
-        check(t.soul()?"soul7".equals(input.scale):graded || (input.scale==null&&input.extra==null));
-        for(Integer a:input.answers)check(a!=null && a>=0 && a<=(graded||t.soul()?6:1));
+        check(t.soul()?"soul7".equals(input.scale):multi7 || graded || (input.scale==null&&input.extra==null));
+        for(Integer a:input.answers)check(a!=null && a>=0 && a<=(multi7||graded||t.soul()?6:1));
         Map<String,Object> snapshot=new LinkedHashMap<>();
         snapshot.put("id",t.id);snapshot.put("rev",c.rev);snapshot.put("dimension",t.dimension);
         Result r;
-        if(t.multiphasic())r=Multiphasic.score(t,input.answers,snapshot);
+        if(t.multiphasic())r=Multiphasic.score(t,input.answers,multi7,snapshot);
         else if(t.soul()){
             Soul scoring=new Soul(t,input.answers);
             var prompts=scoring.followUps();

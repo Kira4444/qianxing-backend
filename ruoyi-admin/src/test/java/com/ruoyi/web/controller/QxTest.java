@@ -33,6 +33,21 @@ class QxTest {
             t.questions(),t.results(),t.buyUrl(),t.scoring(),values));
     }
 
+    @Test void multiphasicSevenLevels() {
+        var answers=new ArrayList<>(Collections.nCopies(48,3));
+        for(int i=0;i<=6;i++){
+            answers.set(0,i);
+            answers.set(11,6-i);
+            answers.set(22,i);
+            answers.set(33,6-i);
+            var report=api.submit(key,new Submission(11,0,answers,"test","multi7",null));
+            var result=(Map<?,?>)report.get("result");
+            assertEquals((double)Math.round(i*100.0/6),((Map<?,?>)result.get("dimensions")).get("0"));
+            assertEquals((double)Math.round((24-Math.abs(i-3))*100.0/24),result.get("score"));
+        }
+        answers.set(0,7);
+        assertThrows(Exception.class,()->api.submit(key,new Submission(11,0,answers,"test","multi7",null)));
+    }
     @Test void multiphasicReport() {
         Item pub=api.catalog().site().items().stream().filter(Item::multiphasic).findFirst().orElseThrow();
         assertEquals(48,pub.questions().size());
