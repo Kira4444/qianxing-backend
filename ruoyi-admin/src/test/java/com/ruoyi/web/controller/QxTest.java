@@ -33,6 +33,25 @@ class QxTest {
             t.questions(),t.results(),t.buyUrl(),t.scoring(),values));
     }
 
+    @Test void multiphasicReport() {
+        Item pub=api.catalog().site().items().stream().filter(Item::multiphasic).findFirst().orElseThrow();
+        assertEquals(48,pub.questions().size());
+        assertTrue(pub.questions().stream().allMatch(q->q.axis()==null&&q.w()==0));
+        var answers=new ArrayList<>(Collections.nCopies(48,0));
+        assertThrows(Exception.class,()->api.submit(key,new Submission(11,0,answers.subList(1,48),"test",null,null)));
+        answers.set(1,1);
+        answers.set(23,1);
+        for(int i=44;i<48;i++)answers.set(i,1);
+        var report=api.submit(key,new Submission(11,0,answers,"test",null,null));
+        assertEquals("FREE",report.get("state"));
+        var result=(Map<?,?>)report.get("result");
+        assertEquals(100d,result.get("score"));
+        var scores=(Map<?,?>)result.get("dimensions");
+        assertEquals(11,scores.size());
+        assertEquals(100d,scores.get("1"));
+        assertEquals(50d,scores.get("0"));
+        assertEquals(report.get("detail"),api.history(key).get(0).get("detail"));
+    }
     @Test void reportEditor() throws Exception{
         for(String style:List.of("red/14/001","#aa33cc/24/100")){
             Config c=(Config)api.ops("",0).get("config");

@@ -34,6 +34,7 @@ public class QxController {
                     String dimension,List<Question> questions,List<Result> results,String buyUrl,String scoring){
             this(id,title,cat,desc,price,live,dimension,questions,results,buyUrl,scoring,null);
         }
+        boolean multiphasic(){return "multiphasic".equals(scoring);}
         boolean soul(){return "soul".equals(scoring);}
         boolean fourAxis(){return "mbti".equals(scoring);}
     }
@@ -47,7 +48,7 @@ public class QxController {
     private final QxWechat wx;
     private final String seed;
     private final String personality;
-    private final String soulBook;
+    private final String soulBook, multiphasic;
     private final Gson json=new Gson();
     private static final long TTL=30*60*1000;
     private final ClaimLinks links;
@@ -55,6 +56,7 @@ public class QxController {
         @org.springframework.beans.factory.annotation.Value("${qx.link-key:${token.secret}}") String linkSecret) throws Exception {
         this.links=new ClaimLinks(linkSecret);
         this.db=db;this.wx=wx;
+        multiphasic=new ClassPathResource("multiphasic.json").getContentAsString(StandardCharsets.UTF_8);
         soulBook=new ClassPathResource("soul.json").getContentAsString(StandardCharsets.UTF_8);
         if(!Soul.valid(json.fromJson(soulBook,Item.class)))throw new IllegalStateException("Invalid soul.json");
         seed=new ClassPathResource("qx.json").getContentAsString(StandardCharsets.UTF_8);
@@ -78,6 +80,7 @@ public class QxController {
                 site.items.add(at<0?site.items.size():at,extra);
             }
             if(site.items.stream().noneMatch(t->t.id==Soul.ID))site.items.add(json.fromJson(soulBook,Item.class));
+            if(site.items.stream().noneMatch(t->t.id==Multiphasic.ID))site.items.add(json.fromJson(multiphasic,Item.class));
             for(Item item:site.items)if(item.fourAxis()){
                 for(int i=0;i<item.questions.size();i++){
                     Question q=item.questions.get(i);
@@ -95,7 +98,7 @@ public class QxController {
         Config c=config(); Site s=c.site;
         return new Config(c.rev,new Site(s.headline,s.subtitle,s.items.stream().filter(Item::live)
             .map(t->new Item(t.id,t.title,t.cat,t.desc,t.price,true,t.dimension,
-                (t.fourAxis()||t.soul())?t.questions.stream().map(q->new Question(q.q,q.a,q.b,0,null,q.statement)).toList():t.questions,
+                (t.fourAxis()||t.soul()||t.multiphasic())?t.questions.stream().map(q->new Question(q.q,q.a,q.b,0,null,q.statement)).toList():t.questions,
                 null,t.buyUrl,t.scoring,QuizAppearance.valid(t)?t.appearance:null,t.intro)).toList()));
     }
     @Anonymous @PostMapping("/visit")
@@ -116,7 +119,8 @@ public class QxController {
         Map<String,Object> snapshot=new LinkedHashMap<>();
         snapshot.put("id",t.id);snapshot.put("rev",c.rev);snapshot.put("dimension",t.dimension);
         Result r;
-        if(t.soul()){
+        if(t.multiphasic())r=Multiphasic.score(t,input.answers,snapshot);
+        else if(t.soul()){
             Soul scoring=new Soul(t,input.answers);
             var prompts=scoring.followUps();
             if(!prompts.isEmpty() && input.extra==null)return Map.of("followUps",prompts);
@@ -159,7 +163,7 @@ public class QxController {
         m.put("created",row.get("created"));m.put("canRedeem","WAIT".equals(state)&&row.get("qr")==null);m.put("nativeOn",wx.enabled());m.put("n",row.get("order_no"));m.put("title",row.get("title"));m.put("state",state);
         boolean unlocked=Set.of("FREE","PAID","REDEEMED").contains(state);
         var snapshot=json.fromJson((String)row.get("result_json"),Map.class);
-        if(!unlocked&&(snapshot.containsKey("type")||snapshot.containsKey("soul"))){
+        if(!unlocked&&(snapshot.containsKey("dimensions")||snapshot.containsKey("type")||snapshot.containsKey("soul"))){
             m.put("result",Map.of("id",snapshot.get("id"),"locked",true));
         }else m.put("result",snapshot);
         m.put("cents",row.get("cents"));m.put("expires",(long)row.get("created")+TTL);
@@ -263,8 +267,10 @@ public class QxController {
             check(ids.add(t.id)&&t.id>0&&!t.title.isBlank()&&t.title.length()<=32&&!t.cat.isBlank()
                 &&t.questions.size()>0&&t.questions.size()<=200);
             check(t.soul()==(t.id==Soul.ID));
+            check(t.multiphasic()==(t.id==Multiphasic.ID));
             check(QuizAppearance.valid(t));
             if(t.soul())check(Soul.valid(t));
+            else if(t.multiphasic())check(Multiphasic.valid(t,json.fromJson(multiphasic,Item.class)));
             else if(t.fourAxis())check(Personality.valid(t));
             else check(t.scoring==null&&t.results.size()==2);
             if(t.intro!=null)t.intro.forEach((field,text)->check(
