@@ -56,6 +56,29 @@ class QxTest {
         var code=(String)((List<?>)api.issue(new Issue(11,1,30,0)).get("codes")).get(0);
         return api.redeem(key,(String)report.get("n"),new Voucher(code));
     }
+    @Test void freeCollectionKeepsOriginalPrices(){
+        var catalog=api.catalog().site().items();
+        assertEquals(44,catalog.stream().filter(Item::pick).count());
+        for(Item t:catalog)if(t.pick()){
+            assertEquals(0,t.price().signum());
+            assertFalse(Set.of(7,10,11,5023,5041,5045,5048).contains(t.id()));
+            assertTrue(t.questions().stream().allMatch(q->q.axis()==null&&q.w()==0));
+            assertNull(t.results());
+            if(Set.of("profile","words").contains(t.dimension()))assertTrue(t.questions().size()>=24);
+            var answers=Collections.nCopies(t.questions().size(),1);
+            var order=api.submit(key,new Submission(t.id(),0,answers,"test","hot50v1",null));
+            assertEquals(0,order.get("cents"));
+            assertEquals("FREE",order.get("state"));
+            assertEquals(t.cat().equals("情感关系"),order.containsKey("privateResult"));
+            assertFalse(((List<?>)((Map<?,?>)order.get("result")).get("picks")).isEmpty());
+            assertNotNull(order.get("detail"));
+            assertThrows(Exception.class,()->api.issue(new Issue(t.id(),1,30,0)));
+            assertThrows(Exception.class,()->api.submit(key,new Submission(t.id(),0,answers,"test")));
+            assertThrows(Exception.class,()->api.submit(key,new Submission(t.id(),0,Collections.nCopies(answers.size(),4000001),"test","hot50v1",null)));
+        }else if(Set.of(7,10,11).contains(t.id()))assertTrue(t.price().signum()>0);
+        var privateIds=catalog.stream().filter(t->t.pick()&&t.cat().equals("情感关系")).map(Item::id).toList();
+        assertTrue(api.history(key).stream().noneMatch(r->privateIds.contains(((Number)((Map<?,?>)r.get("result")).get("id")).intValue())));
+    }
     @Test void multiphasicSevenLevels() {
         var answers=new ArrayList<>(Collections.nCopies(48,3));
         for(int i=0;i<=6;i++){

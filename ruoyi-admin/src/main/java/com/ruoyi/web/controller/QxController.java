@@ -34,6 +34,7 @@ public class QxController {
                     String dimension,List<Question> questions,List<Result> results,String buyUrl,String scoring){
             this(id,title,cat,desc,price,live,dimension,questions,results,buyUrl,scoring,null);
         }
+        boolean pick(){return "pick".equals(scoring);}
         boolean multiphasic(){return "multiphasic".equals(scoring);}
         boolean soul(){return "soul".equals(scoring);}
         boolean fourAxis(){return "mbti".equals(scoring);}
@@ -51,6 +52,7 @@ public class QxController {
     public record Refund(String no,String reference){}
     private final JdbcTemplate db;
     private final QxWechat wx;
+    private final Hot50 hot;
     private final String seed;
     private final String personality;
     private final String soulBook, multiphasic;
@@ -64,6 +66,7 @@ public class QxController {
         multiphasic=new ClassPathResource("multiphasic.json").getContentAsString(StandardCharsets.UTF_8);
         soulBook=new ClassPathResource("soul.json").getContentAsString(StandardCharsets.UTF_8);
         if(!Soul.valid(json.fromJson(soulBook,Item.class)))throw new IllegalStateException("Invalid soul.json");
+        hot=new Hot50(new ClassPathResource("hot50.json").getContentAsString(StandardCharsets.UTF_8));
         seed=new ClassPathResource("qx.json").getContentAsString(StandardCharsets.UTF_8);
         personality=new ClassPathResource("mbti.json").getContentAsString(StandardCharsets.UTF_8);
     }
@@ -95,6 +98,7 @@ public class QxController {
                     item.questions.set(i,new Question(q.q,q.a,q.b,q.w,q.axis,prompt));
                 }
             }
+            hot.merge(site.items);
             return new Config(r.getInt(1),site);
         });
     }
@@ -103,7 +107,7 @@ public class QxController {
         Config c=config(); Site s=c.site;
         return new Config(c.rev,new Site(s.headline,s.subtitle,s.items.stream().filter(Item::live)
             .map(t->new Item(t.id,t.title,t.cat,t.desc,t.price,true,t.dimension,
-                (t.fourAxis()||t.soul()||t.multiphasic())?t.questions.stream().map(q->new Question(q.q,q.a,q.b,0,null,q.statement)).toList():t.questions,
+                (t.fourAxis()||t.soul()||t.multiphasic()||t.pick())?t.questions.stream().map(q->new Question(q.q,q.a,q.b,0,null,q.statement)).toList():t.questions,
                 null,t.buyUrl,t.scoring,QuizAppearance.valid(t)?t.appearance:null,t.intro)).toList(),s.courtLive,s.tarotLive));
     }
     @Anonymous @PostMapping("/visit")
@@ -120,12 +124,13 @@ public class QxController {
         check(input.answers!=null && input.answers.size()==t.questions.size());
         boolean multi7=t.multiphasic() && "multi7".equals(input.scale) && input.extra==null;
         boolean graded=t.fourAxis() && "likert7".equals(input.scale);
-        check(t.soul()?"soul7".equals(input.scale):multi7 || graded || (input.scale==null&&input.extra==null));
-        for(Integer a:input.answers)check(a!=null && a>=0 && a<=(multi7||graded||t.soul()?6:1));
+        check(t.pick()?"hot50v1".equals(input.scale)&&input.extra==null:t.soul()?"soul7".equals(input.scale):multi7 || graded || (input.scale==null&&input.extra==null));
+        for(Integer a:input.answers)check(a!=null && a>=0 && (t.pick()||a<=(multi7||graded||t.soul()?6:1)));
         Map<String,Object> snapshot=new LinkedHashMap<>();
         snapshot.put("id",t.id);snapshot.put("rev",c.rev);snapshot.put("dimension",t.dimension);
         Result r;
-        if(t.multiphasic())r=Multiphasic.score(t,input.answers,multi7,snapshot);
+        if(t.pick())r=Hot50.score(t,input.answers,snapshot);
+        else if(t.multiphasic())r=Multiphasic.score(t,input.answers,multi7,snapshot);
         else if(t.soul()){
             Soul scoring=new Soul(t,input.answers);
             var prompts=scoring.followUps();
@@ -143,6 +148,10 @@ public class QxController {
         }else r=t.fourAxis()?Personality.score(t,input.answers,snapshot):binary(t,input.answers,snapshot);
         if(r.typography!=null&&!r.typography.isEmpty())snapshot.put("typography",r.typography);
         snapshot.put("name",r.name);snapshot.put("preview",r.preview);
+        // Intimate self-reflection results stay out of persistent order history.
+        if(t.pick()&&t.cat.equals("情感关系")){
+            return Map.of("result",snapshot,"detail",r.detail,"title",t.title,"state","FREE","cents",0,"privateResult",true);
+        }
         String no="QX"+UUID.randomUUID().toString().replace("-","").substring(0,30);
         int cents=t.price.movePointRight(2).intValueExact();
         db.update("insert into qx_orders(order_no,owner_hash,created,title,channel,cents,state,result_json,detail) values(?,?,?,?,?,?,?,?,?)",
@@ -169,7 +178,7 @@ public class QxController {
         m.put("created",row.get("created"));m.put("canRedeem","WAIT".equals(state)&&row.get("qr")==null);m.put("nativeOn",wx.enabled());m.put("n",row.get("order_no"));m.put("title",row.get("title"));m.put("state",state);
         boolean unlocked=Set.of("FREE","PAID","REDEEMED").contains(state);
         var snapshot=json.fromJson((String)row.get("result_json"),Map.class);
-        if(!unlocked&&(snapshot.containsKey("dimensions")||snapshot.containsKey("type")||snapshot.containsKey("soul"))){
+        if(!unlocked&&(snapshot.containsKey("picks")||snapshot.containsKey("dimensions")||snapshot.containsKey("type")||snapshot.containsKey("soul"))){
             m.put("result",Map.of("id",snapshot.get("id"),"locked",true));
         }else m.put("result",snapshot);
         m.put("cents",row.get("cents"));m.put("expires",(long)row.get("created")+TTL);
@@ -274,11 +283,11 @@ public class QxController {
                 &&t.questions.size()>0&&t.questions.size()<=200);
             check(t.soul()==(t.id==Soul.ID));
             check(t.multiphasic()==(t.id==Multiphasic.ID));
-            check(QuizAppearance.valid(t));
+            check(hot.valid(t)&&QuizAppearance.valid(t));
             if(t.soul())check(Soul.valid(t));
             else if(t.multiphasic())check(Multiphasic.valid(t,json.fromJson(multiphasic,Item.class)));
             else if(t.fourAxis())check(Personality.valid(t));
-            else check(t.scoring==null&&t.results.size()==2);
+            else if(!t.pick())check(t.scoring==null&&t.results.size()==2);
             if(t.intro!=null)t.intro.forEach((field,text)->check(
                 text!=null && (java.util.Set.of("guide","notice","paid","claim","free").contains(field)
                     ? text.length()<=600
