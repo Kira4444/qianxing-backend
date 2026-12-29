@@ -26,6 +26,20 @@ class QxTest {
         for(String sql:Files.readString(Path.of("../sql/qx-voucher.sql")).split(";"))if(!sql.isBlank())db.execute(sql);
         api=new QxController(db,gateway,"only-for-automated-tests");
     }
+    @Test void independentActivityVisibility(){
+        Site initial=api.catalog().site();
+        assertTrue(initial.courtLive());
+        assertTrue(initial.tarotLive());
+        for(boolean court:new boolean[]{false,true})for(boolean tarot:new boolean[]{false,true}){
+            Config c=(Config)api.ops("",0).get("config");
+            Site s=c.site();
+            assertTrue(api.save(new Config(c.rev(),new Site(s.headline(),s.subtitle(),s.items(),court,tarot))));
+            Site visible=api.catalog().site();
+            assertEquals(court,visible.courtLive());
+            assertEquals(tarot,visible.tarotLive());
+            assertEquals(initial.items().size(),visible.items().size());
+        }
+    }
     private void style(Config c,int id,Map<String,Object> values){
         List<Item> items=c.site().items();
         Item t=items.stream().filter(i->i.id()==id).findFirst().orElseThrow();

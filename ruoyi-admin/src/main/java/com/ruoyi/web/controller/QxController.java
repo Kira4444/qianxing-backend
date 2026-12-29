@@ -38,7 +38,12 @@ public class QxController {
         boolean soul(){return "soul".equals(scoring);}
         boolean fourAxis(){return "mbti".equals(scoring);}
     }
-    public record Site(String headline,String subtitle,List<Item> items){}
+    public record Site(String headline,String subtitle,List<Item> items, Boolean courtLive, Boolean tarotLive){
+        public Site {
+            courtLive = !Boolean.FALSE.equals(courtLive);
+            tarotLive = !Boolean.FALSE.equals(tarotLive);
+        }
+    }
     public record Config(int rev,Site site){}
     public record Submission(int id,int rev,List<Integer> answers,String channel,String scale,List<Integer> extra){
         public Submission(int id,int rev,List<Integer> answers,String channel){this(id,rev,answers,channel,null,null);}
@@ -99,7 +104,7 @@ public class QxController {
         return new Config(c.rev,new Site(s.headline,s.subtitle,s.items.stream().filter(Item::live)
             .map(t->new Item(t.id,t.title,t.cat,t.desc,t.price,true,t.dimension,
                 (t.fourAxis()||t.soul()||t.multiphasic())?t.questions.stream().map(q->new Question(q.q,q.a,q.b,0,null,q.statement)).toList():t.questions,
-                null,t.buyUrl,t.scoring,QuizAppearance.valid(t)?t.appearance:null,t.intro)).toList()));
+                null,t.buyUrl,t.scoring,QuizAppearance.valid(t)?t.appearance:null,t.intro)).toList(),s.courtLive,s.tarotLive));
     }
     @Anonymous @PostMapping("/visit")
     public boolean visit(@RequestHeader("X-QX") String key,@RequestParam String source){
